@@ -94,6 +94,38 @@ jobs:
           grep -qF "og:site_name\" content=\"$SITE_NAME\"" "$OUTPUT/index.html"
           grep -qF "og:url\" content=\"$URL\"" "$OUTPUT/index.html"
 
+  directory:
+    name: Content folder from docs/
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # this repository has no content/, so the action falls back to docs/
+      - run: cp -R example/content docs
+      - id: quartz
+        uses: ./
+        with:
+          upload-pages-artifact: false
+      - name: Check the output
+        env:
+          OUTPUT: ${{ steps.quartz.outputs.output }}
+        run: test -f "$OUTPUT/notes/first-note.html"
+
+  no-content:
+    name: Refuse a repository without content/ or docs/
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: build
+        continue-on-error: true
+        uses: ./
+        with:
+          upload-pages-artifact: false
+      - name: Check that it failed
+        if: steps.build.outcome != 'failure'
+        run: |
+          echo "::error::The action built a repository without content/ or docs/"
+          exit 1
+
   unsupported:
     name: Refuse Quartz before 5.4.0
     runs-on: ubuntu-latest

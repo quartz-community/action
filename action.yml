@@ -12,8 +12,10 @@ inputs:
       `5.4.0`, or a tag, branch or commit of jackyzha0/quartz. Quartz 5.4.0 or later is required.
     default: latest
   directory:
-    description: Content folder, relative to the repository root
-    default: content
+    description: >-
+      Content folder, relative to the repository root (`.` for the root itself). Default: content/,
+      else docs/.
+    default: ""
   config:
     description: >-
       Quartz config file, relative to the repository root (default: quartz.config.yaml, optional).
@@ -30,8 +32,10 @@ inputs:
       defaults to the repository's GitHub Pages address.
     default: ""
   output:
-    description: Folder the site is built into, relative to the repository root
-    default: public
+    description: >-
+      Folder the site is built into, relative to the repository root. Default: a folder outside
+      the repository (see the output `output`).
+    default: ""
   node-version:
     description: Node.js version to build with (Quartz needs 22.22 or later)
     default: "24"
@@ -65,17 +69,34 @@ runs:
         set -euo pipefail
         abs() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$GITHUB_WORKSPACE" "$1" ;; esac; }
         config="$(abs "${INPUT_CONFIG:-quartz.config.yaml}")"
-        content="$(abs "$INPUT_DIRECTORY")"
-        output="$(abs "$INPUT_OUTPUT")"
+        directory="$INPUT_DIRECTORY"
+        if [ -z "$directory" ]; then
+          for candidate in content docs; do
+            if [ -d "$(abs "$candidate")" ]; then directory="$candidate"; break; fi
+          done
+          if [ -z "$directory" ]; then
+            echo "::error title=Content folder not found::The repository has no content/ or docs/ folder. Set directory to your notes' folder (. for the repository root)."
+            exit 1
+          fi
+          echo "Content: $directory/"
+        fi
+        content="$(abs "$directory")"
+        if [ -n "$INPUT_OUTPUT" ]; then output="$(abs "$INPUT_OUTPUT")"; else output="$RUNNER_TEMP/public"; fi
         # without a config file, the configuration input (or Quartz's defaults) is the config
         if [ -n "$INPUT_CONFIG" ] && [ ! -f "$config" ] && [ -z "$INPUT_CONFIGURATION" ]; then
           echo "::error title=Quartz config not found::$INPUT_CONFIG does not exist. Did you check out the repository first (actions/checkout)?"
           exit 1
         fi
         if [ ! -d "$content" ]; then
-          echo "::error title=Content folder not found::$INPUT_DIRECTORY does not exist."
+          echo "::error title=Content folder not found::$directory does not exist."
           exit 1
         fi
+        content="$(cd "$content" && pwd -P)"
+        mkdir -p "$output"
+        output="$(cd "$output" && pwd -P)"
+        case "$output/" in
+          "$content"/*) echo "::warning title=Output inside the content folder::$INPUT_OUTPUT is inside the content folder, so Quartz reads earlier builds in it as content. Choose a folder outside it." ;;
+        esac
         site="$(dirname "$config")"
         if [ -f "$site/quartz/build.ts" ]; then
           echo "::warning title=Full Quartz checkout::This repository contains Quartz itself. The action builds with its own Quartz checkout and only uses your content, config, quartz.lock.json, quartz/static/ and quartz/styles/custom.scss."

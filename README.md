@@ -9,12 +9,20 @@ Requires Quartz 5.4.0 or later.
 Your repository:
 
 ```
-content/              your notes
+content/              your notes (or docs/)
 quartz.config.yaml    your configuration (optional)
 quartz.lock.json      your pinned plugins (optional)
 ```
 
 With only `content/`, the site uses Quartz's default configuration, titled with your repository's name, at its GitHub Pages address.
+
+The action reads your notes from `content/`, or from `docs/` when there is no `content/`. For notes elsewhere, set `directory`, such as `.` for an Obsidian vault at the repository root:
+
+```yaml
+- uses: quartz-community/action@v1
+  with:
+    directory: .
+```
 
 `.github/workflows/deploy.yml`:
 
@@ -128,17 +136,17 @@ The action copies these from your repository over Quartz's own before building, 
 
 ## Inputs
 
-| Input                   | Default              | Description                                                                                                                                                                       |
-| ----------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `quartz-version`        | `latest`             | Quartz release to build with: `latest` (the newest 5.x release), a version such as `5.4.0`, or a tag, branch or commit of [jackyzha0/quartz](https://github.com/jackyzha0/quartz) |
-| `directory`             | `content`            | Content folder, relative to the repository root                                                                                                                                   |
-| `config`                | `quartz.config.yaml` | Config file, relative to the repository root (optional). `quartz.lock.json` is read from the same folder                                                                          |
-| `configuration`         |                      | Configuration as YAML: on top of the config file, or instead of one (then it extends `default` unless it sets `extends`)                                                          |
-| `base-url`              |                      | The site's address, such as `notes.example.com`. Without a config file it defaults to the repository's GitHub Pages address                                                       |
-| `output`                | `public`             | Folder the site is built into                                                                                                                                                     |
-| `node-version`          | `24`                 | Node.js version (Quartz needs 22.22 or later)                                                                                                                                     |
-| `cache`                 | `true`               | Cache npm downloads and installed plugins between runs                                                                                                                            |
-| `upload-pages-artifact` | `true`               | Upload the site as a GitHub Pages artifact for `actions/deploy-pages`. Set to `false` to deploy it some other way                                                                 |
+| Input                   | Default                | Description                                                                                                                                                                       |
+| ----------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `quartz-version`        | `latest`               | Quartz release to build with: `latest` (the newest 5.x release), a version such as `5.4.0`, or a tag, branch or commit of [jackyzha0/quartz](https://github.com/jackyzha0/quartz) |
+| `directory`             | `content`, else `docs` | Content folder, relative to the repository root (`.` for the root itself)                                                                                                         |
+| `config`                | `quartz.config.yaml`   | Config file, relative to the repository root (optional). `quartz.lock.json` is read from the same folder                                                                          |
+| `configuration`         |                        | Configuration as YAML: on top of the config file, or instead of one (then it extends `default` unless it sets `extends`)                                                          |
+| `base-url`              |                        | The site's address, such as `notes.example.com`. Without a config file it defaults to the repository's GitHub Pages address                                                       |
+| `output`                | outside the repository | Folder the site is built into, relative to the repository root. Keep it outside the content folder                                                                                |
+| `node-version`          | `24`                   | Node.js version (Quartz needs 22.22 or later)                                                                                                                                     |
+| `cache`                 | `true`                 | Cache npm downloads and installed plugins between runs                                                                                                                            |
+| `upload-pages-artifact` | `true`                 | Upload the site as a GitHub Pages artifact for `actions/deploy-pages`. Set to `false` to deploy it some other way                                                                 |
 
 Pin `quartz-version` to a release (such as `5.4.0`) for builds that don't change when Quartz releases a new version.
 
