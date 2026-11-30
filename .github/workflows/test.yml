@@ -1,0 +1,67 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # catch a Quartz release that breaks the action
+  schedule:
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  example:
+    name: Build the example (Quartz ${{ matrix.quartz-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        quartz-version: [latest, v5]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: quartz
+        uses: ./
+        with:
+          quartz-version: ${{ matrix.quartz-version }}
+          config: example/quartz.config.yaml
+          directory: example/content
+          upload-pages-artifact: false
+      - name: Check the output
+        env:
+          OUTPUT: ${{ steps.quartz.outputs.output }}
+          VERSION: ${{ steps.quartz.outputs.quartz-version }}
+        run: |
+          set -euo pipefail
+          echo "Built with Quartz $VERSION into $OUTPUT"
+          test -f "$OUTPUT/index.html"
+          test -f "$OUTPUT/notes/first-note.html"
+          grep -q "Quartz Action example" "$OUTPUT/index.html"
+          # quartz/styles/custom.scss from the repository was used
+          grep -q "p>b\|p > b" "$OUTPUT"/index-*.css
+          # restoring the pinned plugins kept the pins (Quartz 5.4.0 still rewrites installedAt)
+          pins() { jq -S 'del(.plugins[].installedAt)' "$@"; }
+          diff <(git show HEAD:example/quartz.lock.json | pins) <(pins example/quartz.lock.json)
+
+  unsupported:
+    name: Refuse Quartz before 5.4.0
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: old
+        continue-on-error: true
+        uses: ./
+        with:
+          quartz-version: 5.3.1
+          config: example/quartz.config.yaml
+          directory: example/content
+          upload-pages-artifact: false
+      - name: Check that it failed
+        if: steps.old.outcome != 'failure'
+        run: |
+          echo "::error::The action built with Quartz 5.3.1"
+          exit 1

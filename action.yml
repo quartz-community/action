@@ -1,0 +1,186 @@
+name: Build Quartz site
+description: Build a Quartz site from a repository holding only your content, quartz.config.yaml and quartz.lock.json
+author: quartz-community
+branding:
+  icon: book-open
+  color: purple
+
+inputs:
+  quartz-version:
+    description: >-
+      Quartz release to build with: `latest` (the newest 5.x release), a version such as
+      `5.4.0`, or a tag, branch or commit of jackyzha0/quartz. Quartz 5.4.0 or later is required.
+    default: latest
+  directory:
+    description: Content folder, relative to the repository root
+    default: content
+  config:
+    description: >-
+      Quartz config file, relative to the repository root. quartz.lock.json is read from the
+      same folder.
+    default: quartz.config.yaml
+  output:
+    description: Folder the site is built into, relative to the repository root
+    default: public
+  node-version:
+    description: Node.js version to build with (Quartz needs 22.22 or later)
+    default: "24"
+  cache:
+    description: Cache npm downloads and installed Quartz plugins between runs
+    default: "true"
+  upload-pages-artifact:
+    description: Upload the built site as a GitHub Pages artifact (deploy it with actions/deploy-pages)
+    default: "true"
+
+outputs:
+  quartz-version:
+    description: The Quartz version the site was built with
+    value: ${{ steps.quartz.outputs.version }}
+  output:
+    description: Absolute path of the built site
+    value: ${{ steps.paths.outputs.output }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve paths
+      id: paths
+      shell: bash
+      env:
+        INPUT_DIRECTORY: ${{ inputs.directory }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_OUTPUT: ${{ inputs.output }}
+      run: |
+        set -euo pipefail
+        abs() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$GITHUB_WORKSPACE" "$1" ;; esac; }
+        config="$(abs "$INPUT_CONFIG")"
+        content="$(abs "$INPUT_DIRECTORY")"
+        output="$(abs "$INPUT_OUTPUT")"
+        if [ ! -f "$config" ]; then
+          echo "::error title=Quartz config not found::$INPUT_CONFIG does not exist. Did you check out the repository first (actions/checkout)?"
+          exit 1
+        fi
+        if [ ! -d "$content" ]; then
+          echo "::error title=Content folder not found::$INPUT_DIRECTORY does not exist."
+          exit 1
+        fi
+        site="$(dirname "$config")"
+        if [ -f "$site/quartz/build.ts" ]; then
+          echo "::warning title=Full Quartz checkout::This repository contains Quartz itself. The action builds with its own Quartz checkout and only uses your content, config, quartz.lock.json, quartz/static/ and quartz/styles/custom.scss."
+        fi
+        if [ "$(git -C "$content" rev-parse --is-shallow-repository 2>/dev/null || echo false)" = "true" ]; then
+          echo "::notice title=Shallow clone::Created and modified dates read from git need the full history. Set fetch-depth: 0 on actions/checkout."
+        fi
+        lockfile="$site/quartz.lock.json"
+        lock_hash=none
+        if [ -f "$lockfile" ]; then lock_hash="$(sha256sum "$lockfile" | cut -c1-16)"; fi
+        {
+          echo "config=$config"
+          echo "content=$content"
+          echo "output=$output"
+          echo "site=$site"
+          echo "lock-hash=$lock_hash"
+          echo "quartz=$RUNNER_TEMP/quartz"
+        } >> "$GITHUB_OUTPUT"
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Check out Quartz
+      id: quartz
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.quartz-version }}
+        QUARTZ_DIR: ${{ steps.paths.outputs.quartz }}
+        QUARTZ_REPO: https://github.com/jackyzha0/quartz.git
+      run: |
+        set -euo pipefail
+        ref="$INPUT_VERSION"
+        if [ "$ref" = "latest" ]; then
+          ref="$(git ls-remote --tags --refs "$QUARTZ_REPO" 'v5.*' \
+            | sed 's#.*refs/tags/##' | grep -E '^v5\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)"
+          if [ -z "$ref" ]; then
+            echo "::error::Could not find the latest Quartz release."
+            exit 1
+          fi
+        elif printf '%s' "$ref" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+'; then
+          ref="v$ref"
+        fi
+        rm -rf "$QUARTZ_DIR"
+        git init -q "$QUARTZ_DIR"
+        git -C "$QUARTZ_DIR" remote add origin "$QUARTZ_REPO"
+        if ! git -C "$QUARTZ_DIR" fetch -q --depth 1 --tags origin "$ref"; then
+          echo "::error title=Unknown Quartz version::$INPUT_VERSION is not a release, tag, branch or commit of jackyzha0/quartz."
+          exit 1
+        fi
+        git -C "$QUARTZ_DIR" -c advice.detachedHead=false checkout -q FETCH_HEAD
+        # for the version Quartz prints (git describe)
+        case "$ref" in v[0-9]*) git -C "$QUARTZ_DIR" tag "$ref" 2>/dev/null || true ;; esac
+        version="$(node -p 'require(process.argv[1]).version' "$QUARTZ_DIR/package.json")"
+        if ! printf '%s\n%s\n' 5.4.0 "$version" | sort -V -C; then
+          echo "::error title=Quartz $version is not supported::This action needs Quartz 5.4.0 or later (quartz-version: $INPUT_VERSION)."
+          exit 1
+        fi
+        echo "Quartz $version ($ref)"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "npm-hash=$(sha256sum "$QUARTZ_DIR/package-lock.json" | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache npm downloads
+      if: inputs.cache == 'true'
+      uses: actions/cache@v6
+      with:
+        path: ~/.npm
+        key: quartz-npm-${{ runner.os }}-${{ steps.quartz.outputs.npm-hash }}
+        restore-keys: quartz-npm-${{ runner.os }}-
+
+    # Only with a lockfile: without one, plugins install from the config at their latest version.
+    - name: Cache Quartz plugins
+      if: inputs.cache == 'true' && steps.paths.outputs.lock-hash != 'none'
+      uses: actions/cache@v6
+      with:
+        path: ${{ steps.paths.outputs.quartz }}/.quartz/plugins
+        key: quartz-plugins-${{ runner.os }}-${{ steps.quartz.outputs.version }}-${{ steps.paths.outputs.lock-hash }}
+
+    - name: Install Quartz
+      shell: bash
+      working-directory: ${{ steps.paths.outputs.quartz }}
+      run: npm ci --no-audit --no-fund
+
+    - name: Apply site files
+      shell: bash
+      env:
+        SITE: ${{ steps.paths.outputs.site }}
+        QUARTZ_DIR: ${{ steps.paths.outputs.quartz }}
+      run: |
+        set -euo pipefail
+        if [ -d "$SITE/quartz/static" ]; then
+          echo "Using quartz/static/ from the repository"
+          cp -R "$SITE/quartz/static/." "$QUARTZ_DIR/quartz/static/"
+        fi
+        if [ -f "$SITE/quartz/styles/custom.scss" ]; then
+          echo "Using quartz/styles/custom.scss from the repository"
+          cp "$SITE/quartz/styles/custom.scss" "$QUARTZ_DIR/quartz/styles/custom.scss"
+        fi
+
+    - name: Install plugins
+      shell: bash
+      working-directory: ${{ steps.paths.outputs.quartz }}
+      env:
+        CONFIG: ${{ steps.paths.outputs.config }}
+      run: npx quartz plugin install --config "$CONFIG"
+
+    - name: Build
+      shell: bash
+      working-directory: ${{ steps.paths.outputs.quartz }}
+      env:
+        CONFIG: ${{ steps.paths.outputs.config }}
+        CONTENT: ${{ steps.paths.outputs.content }}
+        OUTPUT: ${{ steps.paths.outputs.output }}
+      run: npx quartz build --config "$CONFIG" --directory "$CONTENT" --output "$OUTPUT"
+
+    - name: Upload Pages artifact
+      if: inputs.upload-pages-artifact == 'true'
+      uses: actions/upload-pages-artifact@v5
+      with:
+        path: ${{ steps.paths.outputs.output }}

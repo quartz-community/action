@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/jackyzha0/quartz/v5/quartz/plugins/quartz-plugins.schema.json
+# Quartz's default config, with the changes below on top.
+extends: default
+configuration:
+  pageTitle: Quartz Action example
+  baseUrl: quartz-community.github.io/action
+plugins:
+  # Plugins Quartz doesn't ship are pinned in quartz.lock.json next to this file
+  - source: github:quartz-community/obsidian-plugin-leaflet # a Git plugin
+    enabled: true
+  - source: "@quartz-community/obsidian-plugin-excalidraw" # an npm plugin
+    enabled: true
