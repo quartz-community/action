@@ -1,9 +1,9 @@
 name: Build Quartz site
-description: Build a Quartz site from a repository holding only your content, quartz.config.yaml and quartz.lock.json
+description: Build a Quartz site from a repository that holds only your notes, ready to deploy to GitHub Pages
 author: quartz-community
 branding:
-  icon: book-open
-  color: purple
+  icon: feather
+  color: green
 
 inputs:
   quartz-version:
