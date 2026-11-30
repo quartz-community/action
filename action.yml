@@ -16,9 +16,19 @@ inputs:
     default: content
   config:
     description: >-
-      Quartz config file, relative to the repository root. quartz.lock.json is read from the
-      same folder.
-    default: quartz.config.yaml
+      Quartz config file, relative to the repository root (default: quartz.config.yaml, optional).
+      quartz.lock.json, also optional, is read from the same folder.
+    default: ""
+  configuration:
+    description: >-
+      Quartz configuration as YAML, applied on top of the config file, or used instead of one
+      when there is none (then it extends `default` unless it sets `extends`).
+    default: ""
+  base-url:
+    description: >-
+      The site's address without https:// (configuration.baseUrl). Without a config file, it
+      defaults to the repository's GitHub Pages address.
+    default: ""
   output:
     description: Folder the site is built into, relative to the repository root
     default: public
@@ -49,14 +59,16 @@ runs:
       env:
         INPUT_DIRECTORY: ${{ inputs.directory }}
         INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_CONFIGURATION: ${{ inputs.configuration }}
         INPUT_OUTPUT: ${{ inputs.output }}
       run: |
         set -euo pipefail
         abs() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$GITHUB_WORKSPACE" "$1" ;; esac; }
-        config="$(abs "$INPUT_CONFIG")"
+        config="$(abs "${INPUT_CONFIG:-quartz.config.yaml}")"
         content="$(abs "$INPUT_DIRECTORY")"
         output="$(abs "$INPUT_OUTPUT")"
-        if [ ! -f "$config" ]; then
+        # without a config file, the configuration input (or Quartz's defaults) is the config
+        if [ -n "$INPUT_CONFIG" ] && [ ! -f "$config" ] && [ -z "$INPUT_CONFIGURATION" ]; then
           echo "::error title=Quartz config not found::$INPUT_CONFIG does not exist. Did you check out the repository first (actions/checkout)?"
           exit 1
         fi
@@ -163,18 +175,28 @@ runs:
           cp "$SITE/quartz/styles/custom.scss" "$QUARTZ_DIR/quartz/styles/custom.scss"
         fi
 
-    - name: Install plugins
+    - name: Choose config
+      id: config
       shell: bash
       working-directory: ${{ steps.paths.outputs.quartz }}
       env:
         CONFIG: ${{ steps.paths.outputs.config }}
+        CONFIGURATION: ${{ inputs.configuration }}
+        BASE_URL: ${{ inputs.base-url }}
+      run: node "$GITHUB_ACTION_PATH/write-config.mjs"
+
+    - name: Install plugins
+      shell: bash
+      working-directory: ${{ steps.paths.outputs.quartz }}
+      env:
+        CONFIG: ${{ steps.config.outputs.path }}
       run: npx quartz plugin install --config "$CONFIG"
 
     - name: Build
       shell: bash
       working-directory: ${{ steps.paths.outputs.quartz }}
       env:
-        CONFIG: ${{ steps.paths.outputs.config }}
+        CONFIG: ${{ steps.config.outputs.path }}
         CONTENT: ${{ steps.paths.outputs.content }}
         OUTPUT: ${{ steps.paths.outputs.output }}
       run: npx quartz build --config "$CONFIG" --directory "$CONTENT" --output "$OUTPUT"

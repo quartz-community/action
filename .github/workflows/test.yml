@@ -47,6 +47,53 @@ jobs:
           pins() { jq -S 'del(.plugins[].installedAt)' "$@"; }
           diff <(git show HEAD:example/quartz.lock.json | pins) <(pins example/quartz.lock.json)
 
+  config:
+    name: Config from the workflow (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: no config file
+            site-name: action
+            url: https://quartz-community.github.io/action/
+          - name: configuration over the file
+            config: example/quartz.config.yaml
+            configuration: |
+              configuration:
+                pageTitle: From the workflow
+            site-name: From the workflow
+            url: https://quartz-community.github.io/action/
+          - name: configuration and base-url, no file
+            configuration: |
+              configuration:
+                pageTitle: Inline
+              plugins:
+                - source: "@quartz-community/obsidian-plugin-excalidraw"
+                  enabled: true
+            base-url: https://notes.example.com/
+            site-name: Inline
+            url: https://notes.example.com/
+    steps:
+      - uses: actions/checkout@v7
+      - id: quartz
+        uses: ./
+        with:
+          directory: example/content
+          config: ${{ matrix.config }}
+          configuration: ${{ matrix.configuration }}
+          base-url: ${{ matrix.base-url }}
+          upload-pages-artifact: false
+      - name: Check the output
+        env:
+          OUTPUT: ${{ steps.quartz.outputs.output }}
+          SITE_NAME: ${{ matrix.site-name }}
+          URL: ${{ matrix.url }}
+        run: |
+          set -euo pipefail
+          grep -qF "og:site_name\" content=\"$SITE_NAME\"" "$OUTPUT/index.html"
+          grep -qF "og:url\" content=\"$URL\"" "$OUTPUT/index.html"
+
   unsupported:
     name: Refuse Quartz before 5.4.0
     runs-on: ubuntu-latest
