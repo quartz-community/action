@@ -9,7 +9,7 @@ inputs:
   quartz-version:
     description: >-
       Quartz release to build with: `latest` (the newest 5.x release), a version such as
-      `5.4.0`, or a tag, branch or commit of jackyzha0/quartz. Quartz 5.4.0 or later is required.
+      `5.4.1`, or a tag, branch or commit of jackyzha0/quartz. Quartz 5.4.0 or later is required.
     default: latest
   directory:
     description: >-

@@ -43,9 +43,8 @@ jobs:
           grep -q "Quartz Action example" "$OUTPUT/index.html"
           # quartz/styles/custom.scss from the repository was used
           grep -q "p>b\|p > b" "$OUTPUT"/index-*.css
-          # restoring the pinned plugins kept the pins (Quartz 5.4.0 still rewrites installedAt)
-          pins() { jq -S 'del(.plugins[].installedAt)' "$@"; }
-          diff <(git show HEAD:example/quartz.lock.json | pins) <(pins example/quartz.lock.json)
+          # installing the pinned plugins left quartz.lock.json as committed (Quartz 5.4.1+)
+          git diff --exit-code -- example/quartz.lock.json
 
   config:
     name: Config from the workflow (${{ matrix.name }})

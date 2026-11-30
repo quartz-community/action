@@ -138,7 +138,7 @@ The action copies these from your repository over Quartz's own before building, 
 
 | Input                   | Default                | Description                                                                                                                                                                       |
 | ----------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `quartz-version`        | `latest`               | Quartz release to build with: `latest` (the newest 5.x release), a version such as `5.4.0`, or a tag, branch or commit of [jackyzha0/quartz](https://github.com/jackyzha0/quartz) |
+| `quartz-version`        | `latest`               | Quartz release to build with: `latest` (the newest 5.x release), a version such as `5.4.1`, or a tag, branch or commit of [jackyzha0/quartz](https://github.com/jackyzha0/quartz) |
 | `directory`             | `content`, else `docs` | Content folder, relative to the repository root (`.` for the root itself)                                                                                                         |
 | `config`                | `quartz.config.yaml`   | Config file, relative to the repository root (optional). `quartz.lock.json` is read from the same folder                                                                          |
 | `configuration`         |                        | Configuration as YAML: on top of the config file, or instead of one (then it extends `default` unless it sets `extends`)                                                          |
@@ -148,7 +148,7 @@ The action copies these from your repository over Quartz's own before building, 
 | `cache`                 | `true`                 | Cache npm downloads and installed plugins between runs                                                                                                                            |
 | `upload-pages-artifact` | `true`                 | Upload the site as a GitHub Pages artifact for `actions/deploy-pages`. Set to `false` to deploy it some other way                                                                 |
 
-Pin `quartz-version` to a release (such as `5.4.0`) for builds that don't change when Quartz releases a new version.
+Pin `quartz-version` to a release (such as `5.4.1`) for builds that don't change when Quartz releases a new version.
 
 ## Outputs
 
